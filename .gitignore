@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+venv/
+.venv/
+.idea/
+*.log
+.env
+.env.*
+!.env.example
+
+# Development files are kept in a separate repository
+.claude/
+.github/
+AGENTS.md
+CLAUDE.md
+RELEASING.md
+doc/
+docs/
+tests/
+tools/
+example*.py

@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finestock"
+dynamic = ["version"]
+description = "Korean Stock OpenAPI Package(LS, KIS, Kiwoom, NH, DB) creation written by alshin"
+readme = "README.md"
+requires-python = ">=3.8"
+authors = [{ name = "A.Lok, Shin", email = "shinalok357@gmail.com" }]
+keywords = ["kis", "ls", "kiwoom", "nh", "db", "openapi", "stock", "kr"]
+classifiers = [
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+# pycryptodome: KIS 체결통보(recv_trade)의 AES 복호화에 쓴다.
+dependencies = ["websockets>=10.4,<18", "requests", "loguru", "pycryptodome>=3.15"]
+
+[project.optional-dependencies]
+examples = ["python-dotenv"]
+
+[project.urls]
+Homepage = "https://github.com/shinalok/finestock"
+
+[tool.setuptools]
+# Keep editable imports working from the workspace root as well as app folders.
+package-dir = { "" = "." }
+include-package-data = false
+zip-safe = false
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["finestock", "finestock.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"finestock.kis" = ["data/*.csv"]
+
+[tool.setuptools.dynamic]
+version = { attr = "finestock._version.__version__" }
