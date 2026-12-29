@@ -7,6 +7,32 @@ import finestock
 
 
 class LSAccount:
+    def get_total_asset(self):
+        """예탁자산총액(CSPAQ12200 DpsastTotamt)과 추정순자산(t0424 sunamt). 해외주식·선물옵션은 들어 있지 않다.
+
+        두 조회의 계산 기준이 달라 조금 다를 수 있다(2026-12-29 모의: 보유 종목이 있을 때 0.01% 미만). 보유 종목이 한 페이지를
+        넘으면 sunamt가 계좌 전체 값인지 확인하지 못해 경고를 남기고 net을 None으로 둔다.
+        """
+        def query(tr_cd, block, body):
+            header = self.headers.copy()
+            header["tr_cd"] = tr_cd
+            response = self._request("POST", f"{self.DOMAIN}/{self.ACCOUNT}", headers=header,
+                                     data=json.dumps({block: body}), log_tag="LS.get_total_asset")
+            return response, self._json(response)
+
+        _, res = query("CSPAQ12200", "CSPAQ12200InBlock1", {"BalCreTp": "0"})
+        total = self._asset_amount(self._query_block(res, "CSPAQ12200OutBlock2", "get_total_asset", ok="00136"),
+                                   "DpsastTotamt")
+        response, res = query("t0424", "t0424InBlock",
+                              {"prcgb": "", "chegb": "", "dangb": "", "charge": "", "cts_expcode": ""})
+        summary = self._query_block(res, "t0424OutBlock", "get_total_asset")
+        net = self._asset_amount(summary, "sunamt")
+        if response.headers.get("tr_cont") == "Y" or str(summary.get("cts_expcode") or "").strip():
+            logger.warning(f"[{self.api_type}.get_total_asset] 보유 종목이 한 페이지를 넘어 추정순자산이 계좌 전체 값인지 "
+                           "알 수 없습니다. net을 None으로 둡니다")
+            net = None
+        return finestock.TotalAsset(total, net, "DOMESTIC_STOCK", "CSPAQ12200.DpsastTotamt")
+
     def get_balance(self):
         url = f"{self.DOMAIN}/{self.ACCOUNT}"
         header = self.headers.copy()

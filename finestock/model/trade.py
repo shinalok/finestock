@@ -150,6 +150,20 @@ class RealizedPnl:
     tax: Optional[int] = None
 
 @dataclass(frozen=True)
+class TotalAsset:
+    """계좌 전체자산(get_total_asset). 금액은 원이고 조회한 시점의 증권사 계산값이다.
+
+    증권사마다 포함하는 자산이 다르므로 scope를 확인하고 비교한다.
+    - "ALL": 해외주식·외화 등 국내주식 밖의 자산까지 증권사가 합산한 값(KIS 실전, NH)
+    - "DOMESTIC_STOCK": 국내주식 계좌의 예수금과 평가액 기준(KIS 모의, LS, 키움, DB)
+    net은 대출 등을 뺀 순자산이다. 증권사가 주지 않거나 믿을 수 없는 값이면 0이 아니라 None이다.
+    """
+    total: int
+    net: Optional[int]
+    scope: str
+    source: str  # total을 읽은 증권사 원본 필드(예: "CTRP6548R.tot_asst_amt")
+
+@dataclass(frozen=True)
 class TradeHistory:
     """결제가 끝난 매매내역(get_trade_history)의 한 행. 증권사 거래 원장의 행이라 주문이나 체결 한 건과 같지 않을 수 있다.
 
@@ -179,4 +193,4 @@ class TradeHistory:
     overdue_fee: Optional[float] = None  # 연체료
     trade_no: str = ""  # settle_date와 함께 행을 구분하는 거래번호. NH는 주지 않아 ""
 
-__all__ = ['TradeHistory', 'Hold', 'Account', 'Order', 'Trade', 'Stock', 'Index', 'OrderRecord', 'Orderable', 'RealizedPnl']
+__all__ = ['TotalAsset', 'TradeHistory', 'Hold', 'Account', 'Order', 'Trade', 'Stock', 'Index', 'OrderRecord', 'Orderable', 'RealizedPnl']

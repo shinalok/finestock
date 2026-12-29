@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import date
 from typing import Any, List, Optional, Sequence
-from finestock.model import HolidayInfo, Price, OrderBook, OrderRecord, Orderable, RealizedPnl, TradeHistory, Account, Hold, InvestorFlow, ORDER_FLAG, QuoteExchange, SubscriptionResult
+from finestock.model import HolidayInfo, Price, OrderBook, OrderRecord, Orderable, RealizedPnl, TotalAsset, TradeHistory, Account, Hold, InvestorFlow, ORDER_FLAG, QuoteExchange, SubscriptionResult
 from finestock.model import StockMaster
 
 class AuthenticationProvider(ABC):
@@ -185,6 +185,14 @@ class AccountProvider(ABC):
 
     @abstractmethod
     def get_balance(self) -> Optional[Account]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_total_asset(self) -> TotalAsset:
+        """계좌의 총자산과 순자산(원). 모든 증권사와 모의투자가 지원한다.
+
+        증권사가 계산한 값을 그대로 준다. 포함하는 자산이 증권사마다 달라 TotalAsset.scope로 구분한다. 순자산을 주지 않는
+        증권사(키움, DB)는 net이 None이다. 조회가 실패하거나 총자산이 비면 0으로 채우지 않고 FinestockAPIError를 낸다."""
         raise NotImplementedError
 
     @abstractmethod

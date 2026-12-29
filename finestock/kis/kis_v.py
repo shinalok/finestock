@@ -19,6 +19,14 @@ class KisV(Kis):
         logger.debug("create Kis_Test Components")
 
 
+    def get_total_asset(self):
+        """주식잔고조회의 총평가금액과 순자산. CTRP6548R은 모의 서버가 거부한다(EGW02006, 2026-12-29 실측).
+        국내주식 평가금액과 D+2 예수금 기준이다. 합계는 페이지마다 같아 첫 페이지만 받는다."""
+        block = self._balance_pages("get_total_asset", stop_fn=lambda res: True)[0].get("output2")
+        row = block[0] if isinstance(block, list) and block else block
+        return finestock.TotalAsset(self._asset_amount(row, "tot_evlu_amt"), self._asset_amount(row, "nass_amt"),
+                                    "DOMESTIC_STOCK", f"{self._BALANCE_TR_ID}.tot_evlu_amt")
+
     @unsupported
     def get_holidays(self, first, last):
         """국내휴장일조회(CTCA0903R)는 실전 전용이라 모의투자에서는 지원하지 않는다."""

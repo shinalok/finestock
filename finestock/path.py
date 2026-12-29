@@ -31,6 +31,7 @@ _KIS_ = {
     "ACCOUNT": 	"uapi/domestic-stock/v1/trading/inquire-balance",
     "ORDER": "uapi/domestic-stock/v1/trading/order-cash",
     "ORDER_RVSECNCL": "uapi/domestic-stock/v1/trading/order-rvsecncl",  # 주식주문(정정취소)
+    "ACCOUNT_ASSET": "uapi/domestic-stock/v1/trading/inquire-account-balance",  # 투자계좌자산현황조회(CTRP6548R, 실전만)
     "INQUIRE_PSBL_ORDER": "uapi/domestic-stock/v1/trading/inquire-psbl-order",  # 매수가능조회(TTTC8908R/VTTC8908R)
     "INQUIRE_PSBL_RVSECNCL": "uapi/domestic-stock/v1/trading/inquire-psbl-rvsecncl",  # 주식정정취소가능주문조회
     "INQUIRE_DAILY_CCLD": "uapi/domestic-stock/v1/trading/inquire-daily-ccld",  # 주식일별주문체결조회
@@ -82,6 +83,7 @@ _NH_ = {
     "ORDER_CANCEL": "krstock/order/v1/cancel",
     "ORDER_MODIFY": "krstock/order/v1/modify",
     "BALANCE": "krstock/inquiry/v1/balance",
+    "ASSET_STATUS": "krstock/inquiry/v1/assetStatus",  # 투자계좌자산현황조회
     "ORDER_HISTORY": "krstock/inquiry/v1/dailyOrderExecution",
     "TRADE_HISTORY": "common/inquiry/v1/totalTransaction",  # 종합거래내역(HTS 8203)
     "TRADING_PNL": "common/inquiry/v1/tradingPnl",  # 종목별실현손익현황조회. krstock 쪽 주소는 2026-12-20에 없어졌다

@@ -226,6 +226,7 @@ used = api.call_stats - before
 - **한국투자 분봉:** `KIS.get_ohlcv_min()`은 주식일별분봉조회로 구현했습니다. `KISV`도 같은 구현을 상속하지만 모의 서버의 해당 API 지원 여부는 검증되지 않았습니다. 아래 사용 예제는 `KIS` 기준입니다.
 - **NH:** 지수 조회를 지원하지 않습니다(`NotImplementedError`).
 - **주문가능금액:** 모든 증권사의 `get_balance()`가 `Account.cash_orderable`(원)을 채웁니다. 모두 미수 없이 주문할 수 있는 금액이며 키움·NH·DB는 증거금률 100% 기준, LS는 미수불가주문가능금액, KIS는 미수 없는 매수가능금액입니다. KIS·DB는 조회를 한 번 더 하며, 그 조회만 실패하면 경고를 남기고 `None`을 줍니다. `None`은 0원이 아니라 값을 모른다는 뜻입니다.
+- **전체자산:** `get_total_asset()`은 모든 증권사와 모의투자에서 `TotalAsset`(`total` 총자산, `net` 순자산, `scope`, `source`)을 줍니다. 단위는 원입니다. 증권사마다 포함하는 자산이 달라 `scope`를 확인하고 비교하세요. `"ALL"`(KIS 실전, NH)은 외화 등 국내주식 밖의 자산까지 합산한 값이고, `"DOMESTIC_STOCK"`(KIS 모의, LS, 키움, DB)은 국내주식 계좌 기준입니다. 키움·DB는 순자산을 주지 않아 `net`이 `None`입니다. KIS 실전도 순자산이 0으로 오면 경고를 남기고 `None`을 줍니다. `None`은 0원이 아니라 값을 모른다는 뜻입니다.
 - **LS·DB 당일 실현손익:** `get_realized_pnl()`에 당일 매매가 늦게 반영됩니다(2026-12-24 실계좌: 18:30에도 0건). 기간에 오늘이 있는데 오늘 행이 없으면 경고 로그를 남깁니다. 빈 목록을 손익 0원으로 보지 마세요.
 - **NH 실현손익:** `get_realized_pnl()`의 `pnl`은 수수료·세금을 뺀 값이고 `fee`는 둘의 합, `tax`는 `None`입니다. NH가 수수료율을 가정해 계산하므로 실제와 차이가 날 수 있습니다.
 - **결제 기준 매매내역:** `get_trade_history("20261201", "20261229")`는 수수료·세금이 있는 매매내역을 **결제일 기준**으로 줍니다. NH·LS·DB와 KIS·키움 실전에서 됩니다. 매매는 2거래일 뒤에 나오므로 최근 매매는 `get_order_history()`로 확인하세요. `fee`와 `tax`는 여러 행의 비용이 한 행에만 적힐 수 있어 체결일·종목·매매구분별로 더해야 합니다. `trade_date`(체결일)는 키움이 원본이고 NH·LS·DB는 일봉이 있는 거래일로 계산한 값입니다(`trade_date_estimated=True`). KIS는 거래 원장이 없어 한 행이 체결일·종목·매매구분별 합계이고, 체결일이 원본, 결제일이 계산값입니다.
@@ -332,7 +333,7 @@ export APP_SECRET="YOUR_APP_SECRET"
 - `MarketDataProvider`: 시세/OHLCV/지수/호가 조회(`get_price`, `get_ohlcv`, `get_ohlcv_min`, `get_index`, `get_orderbook`, ...)
 - `TradingProvider`: 주문 실행/취소(`do_order`, `do_order_cancel`)
 - `RealtimeProvider`: WebSocket 실시간 구독(`set_data_queue`, `recv_price`, `recv_orderbook`, ...)
-- `AccountProvider`: 계좌 잔고/보유종목 조회(`get_balance`, `get_holds`)
+- `AccountProvider`: 계좌 잔고/보유종목/전체자산 조회(`get_balance`, `get_holds`, `get_total_asset`)
 - `InfoProvider`: 종목/지수 마스터 목록(`get_stock_list`, `get_index_list`, `get_stock_master`)
 
 이 인터페이스들의 합집합(`BaseProvider`)을 모든 브로커 클래스가 구현합니다. 타입 힌팅은 IDE 자동완성을 좁히기 위한 것일 뿐, 런타임 제약은 없습니다.

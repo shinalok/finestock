@@ -26,9 +26,52 @@ class KisAccount:
                            f"({type(error).__name__}: {error})")
             return None
 
+    def get_total_asset(self):
+        """투자계좌자산현황조회(CTRP6548R)의 총자산. 해외주식·채권·외화·CMA까지 포함한다.
+
+        순자산(nass_tot_amt)은 대출이 없는데도 0으로 왔다(2026-12-29 실계좌). 총자산이 있는데 0이면 값을 받지
+        못한 것으로 보고 경고를 남기고 None으로 둔다.
+        """
+        header = self.headers.copy()
+        header["tr_id"] = "CTRP6548R"
+        param = {"CANO": self.account_num, "ACNT_PRDT_CD": self.account_num_sub,
+                 "INQR_DVSN_1": "", "BSPR_BF_DT_APLY_YN": ""}
+        _, res = self._throttled_response("GET", f"{self.DOMAIN}/{self.ACCOUNT_ASSET}", headers=header, params=param,
+                                          log_tag=f"{self.api_type}.get_total_asset")
+        if res.get("rt_cd") != "0":
+            raise self._query_failure(res, "get_total_asset")
+        row = res.get("output2")
+        if isinstance(row, list):
+            row = row[0] if row else None
+        total, net = self._asset_amount(row, "tot_asst_amt"), self._asset_amount(row, "nass_tot_amt")
+        if total and not net:
+            logger.warning(f"[{self.api_type}.get_total_asset] 총자산이 있는데 순자산(nass_tot_amt)이 0으로 와서 "
+                           "net을 None으로 둡니다")
+            net = None
+        return finestock.TotalAsset(total, net, "ALL", "CTRP6548R.tot_asst_amt")
+
     def _read_balance(self):
         """주식잔고조회. 보유 종목이 한 페이지를 넘으면 연속조회로 모두 모은다(종목 중복·누락 시 예외)."""
+        pages = self._balance_pages("get_balance")
         log_tag = f"{self.api_type}.get_balance"
+        holds, codes = [], set()
+        for page in pages:
+            for stock in page["output1"]:
+                if stock['pdno'] in codes:
+                    raise finestock.FinestockAPIError(f"KIS {log_tag}: duplicate holding {stock['pdno']} across pages")
+                codes.add(stock['pdno'])
+                holds.append(
+                    finestock.Hold(stock['pdno'], stock['prdt_name'], float(stock['pchs_avg_pric']), int(stock['hldg_qty']),
+                                   int(stock['pchs_amt']), int(stock['evlu_amt'])))
+        acc = pages[0]["output2"][0]  # 합계는 페이지마다 같다. 첫 페이지 값을 쓴다
+
+        return finestock.Account(self.account_num, self.account_num_sub, int(acc["dnca_tot_amt"]), int(acc["nxdy_excc_amt"]),
+                       int(acc["prvs_rcdl_excc_amt"]), holds,
+                       int(acc["dnca_tot_amt"]), holdings_complete=True)  # 출금가능금액(예수금총금액)
+
+    def _balance_pages(self, what, stop_fn=None):
+        """주식잔고조회의 페이지 응답 목록. stop_fn은 _fetch_pages와 같다."""
+        log_tag = f"{self.api_type}.{what}"
         header = self.headers.copy()
         header["tr_id"] = self._BALANCE_TR_ID
         param = {
@@ -44,24 +87,10 @@ class KisAccount:
             "CTX_AREA_FK100": "",  # 연속조회검색조건100
             "CTX_AREA_NK100": ""  # 연속조회키100
         }
-        pages = self._fetch_pages(f"{self.DOMAIN}/{self.ACCOUNT}", header, param, log_tag)
+        pages = self._fetch_pages(f"{self.DOMAIN}/{self.ACCOUNT}", header, param, log_tag, stop_fn)
         if pages[0].get('rt_cd') != "0":
-            raise self._query_failure(pages[0], "get_balance")
-
-        holds, codes = [], set()
-        for page in pages:
-            for stock in page["output1"]:
-                if stock['pdno'] in codes:
-                    raise finestock.FinestockAPIError(f"KIS {log_tag}: duplicate holding {stock['pdno']} across pages")
-                codes.add(stock['pdno'])
-                holds.append(
-                    finestock.Hold(stock['pdno'], stock['prdt_name'], float(stock['pchs_avg_pric']), int(stock['hldg_qty']),
-                                   int(stock['pchs_amt']), int(stock['evlu_amt'])))
-        acc = pages[0]["output2"][0]  # 합계는 페이지마다 같다. 첫 페이지 값을 쓴다
-
-        return finestock.Account(self.account_num, self.account_num_sub, int(acc["dnca_tot_amt"]), int(acc["nxdy_excc_amt"]),
-                       int(acc["prvs_rcdl_excc_amt"]), holds,
-                       int(acc["dnca_tot_amt"]), holdings_complete=True)  # 출금가능금액(예수금총금액)
+            raise self._query_failure(pages[0], what)
+        return pages
 
     # --- 일별 주문체결 조회 -------------------------------------------------
     @staticmethod

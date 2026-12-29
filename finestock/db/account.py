@@ -17,6 +17,18 @@ class DbAccount:
     def get_balance(self):
         return replace(self._read_balance(), cash_orderable=self._fetch_cash_orderable())
 
+    def get_total_asset(self):
+        """주식잔고조회(CSPAQ03420)의 예탁자산금액(DpsastAmt). 순자산은 주지 않아 net이 None이다.
+
+        예수금과 주식 평가금액의 합보다 클 수 있다. 보유 종목이 없는 실계좌에서 D+2 예수금보다 크고 출금가능금액과 같았다
+        (2026-12-29). 그 차이가 어떤 자산인지는 응답에 없다. 합계로 다시 계산하지 않고 증권사 값을 그대로 쓴다.
+        """
+        res = self._post(self.BALANCE, {"QryTpCode0": "0"}, log_tag="Db.get_total_asset")
+        if res.get("rsp_cd") != self.RSP_OK:
+            raise self._query_failure(res, "get_total_asset")
+        return finestock.TotalAsset(self._asset_amount(res.get("Out"), "DpsastAmt"), None, "DOMESTIC_STOCK",
+                                    "CSPAQ03420.DpsastAmt")
+
     def _fetch_cash_orderable(self):
         """증거금률 100% 주문가능금액(원). 받지 못하면 경고를 남기고 None이다(잔고 조회는 실패시키지 않는다).
 

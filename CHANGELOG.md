@@ -11,6 +11,17 @@ and the fourth component is reserved for compatible hotfixes.
 
 ## [Unreleased]
 
+## [7.2.1.0] - 2026-12-29
+
+### Upgrading from 7.2
+- Custom concrete subclasses of `AccountProvider` that do not inherit a `get_total_asset()` implementation must implement the new method. Raise `NotImplementedError` if your provider has no total asset query.
+
+### Added
+- `get_total_asset()` returns the account's total and net assets in won as `TotalAsset`, on every broker, live and mock.
+  - `scope` tells what the total covers: `"ALL"` (KIS live, NH) includes assets outside domestic stocks, such as foreign currency; `"DOMESTIC_STOCK"` (KIS mock, LS, Kiwoom, DB) covers the domestic stock account. Compare totals only within the same scope.
+  - `net` is `None` on Kiwoom and DB, which do not report it. It is also `None`, with a warning, when KIS live reports 0 for an account that has assets, and when LS holdings take more than one page.
+  - A missing or malformed total raises `FinestockAPIError` instead of returning 0.
+
 ## [7.2.0.0] - 2026-12-29
 
 ### Upgrading from 7.x

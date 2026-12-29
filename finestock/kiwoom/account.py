@@ -57,6 +57,20 @@ class KiwoomAccount:
              logger.error(f"[Kiwoom] HTTP Error: {response.status_code} {response.text}")
         return None
 
+    def get_total_asset(self):
+        """추정자산조회(kt00003)의 추정예탁자산. 국내주식 계좌 기준이고 순자산은 주지 않아 net이 None이다.
+
+        보유 종목이 없는 계좌에서 D+2 예수금과 같았다(2026-12-29 실전·모의). 대출이 있을 때 이 값이 대출을 뺀 것인지는
+        확인하지 못했다.
+        """
+        response = self._request("POST", f"{self.DOMAIN}/api/dostk/acnt", headers={
+            "Content-Type": "application/json;charset=UTF-8", "authorization": f"{self.token_type} {self.access_token}",
+            "api-id": "kt00003", "cont-yn": "N", "next-key": ""}, data=json.dumps({"qry_tp": "0"}),  # 0: 상장폐지 종목 포함
+            log_tag="Kiwoom.get_total_asset")
+        res = self._query_json(response, "get_total_asset")
+        return finestock.TotalAsset(self._asset_amount(res, "prsm_dpst_aset_amt"), None, "DOMESTIC_STOCK",
+                                    "kt00003.prsm_dpst_aset_amt")
+
     def _fetch_account_number(self):
         """계좌번호조회(ka00001). 숫자 10자리이며 뒤 2자리는 키움의 계좌 분류값이다(2026-12-28 실전·모의 확인)."""
         response = self._request("POST", f"{self.DOMAIN}/api/dostk/acnt", headers={

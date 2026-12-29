@@ -72,6 +72,43 @@ class NhAccount:
                                  holdings_complete=False if next_cts_flag == "Y" else None,
                                  deposit_reported=data.get("dca") not in (None, ""))
 
+    _ASSET_MAX_PAGES = 100
+
+    def get_total_asset(self):
+        """투자계좌자산현황조회(assetStatus)의 총자산과 순자산. 시가평가, 통합시세, 정규장 기준이다.
+
+        실계좌에서 총자산은 주식 평가금액 + D+2 예수금 + 원화환산 외화예수금, 순자산은 총자산 - 융자금액이었다(2026-12-29).
+        합계는 마지막 페이지에만 오고 앞 페이지에는 0으로 온다. 그래서 끝까지 이어받고, 이어받지 못하면 예외를 낸다.
+        """
+        input_0 = {
+            "act_no": self._act_no(),
+            "eal_aly_cd": "2",  # 1:장부가평가 2:시가평가
+            "aet_bse": "1",  # 1:순자산 2:총자산. 두 값 모두 어느 쪽이든 같게 온다(2026-12-29 실측)
+            "qut_dit_cd": "UNT",  # UNT/KRX/NXT
+            "aly_qut_cd": "1",  # 1:정규장 2:전체장
+        }
+        extra, seen = None, set()
+        for page in range(self._ASSET_MAX_PAGES):
+            response, res = self._post_response(self.ASSET_STATUS, input_0, extra)
+            if response.status_code != 200 or not isinstance(res.get("Output_0"), dict):
+                raise self._query_failure(res, f"get_total_asset page {page + 1}")
+            if response.headers.get("cts_flag") != "Y":
+                break
+            key = response.headers.get("cts")
+            if not key or key in seen:
+                raise finestock.FinestockAPIError(
+                    "NH get_total_asset: server announced more pages but gave no new continuation key")
+            seen.add(key)
+            extra = {"cts": key, "cts_flag": "Y"}
+        else:
+            raise finestock.FinestockAPIError(f"NH get_total_asset: more than {self._ASSET_MAX_PAGES} pages")
+        row = res["Output_0"]
+        total, net = self._asset_amount(row, "tot_aet_amt"), self._asset_amount(row, "nas_amt")
+        parts = ("tot_eal_amt", "nxt2_dd_dca", "krw_tsl_fc_dca")
+        if not total and any(self._asset_amount(row, key) for key in parts if row.get(key) not in (None, "")):
+            raise finestock.FinestockAPIError("NH get_total_asset: total is 0 although the account has assets")
+        return finestock.TotalAsset(total, net, "ALL", "assetStatus.tot_aet_amt")
+
     def get_holds(self):
         balance = self.get_balance()
         return balance.hold if balance else []

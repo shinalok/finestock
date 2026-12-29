@@ -1,4 +1,5 @@
 import dataclasses
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 import json
 import requests
 import time
@@ -301,6 +302,22 @@ class API(RealtimeClient, OrderAPI, TradeHistoryAPI, BaseProvider):
         except (KeyError, TypeError, ValueError):
             logger.warning(f"[{self.api_type}] 잔고 응답에서 {key}를 읽지 못해 cash_orderable을 None으로 둡니다")
             return None
+
+    @unsupported
+    def get_total_asset(self):
+        """전체자산 조회를 연동하지 않은 증권사의 기본 동작. 지원하는 증권사가 오버라이드한다."""
+        raise NotImplementedError(f"{self.api_type}.get_total_asset is not supported yet")
+
+    def _asset_amount(self, row, key):
+        """전체자산 응답의 금액(원). 비었거나 숫자가 아니면 0으로 채우지 않고 FinestockAPIError다."""
+        value = row.get(key) if isinstance(row, dict) else None
+        try:
+            amount = Decimal(str(value).replace(",", "").strip())
+            if amount.is_finite():
+                return int(amount.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+        except InvalidOperation:
+            pass
+        raise FinestockAPIError(f"{self.api_type} total asset response has a missing or malformed {key}")
 
     def _pnl_range(self, frdate, todate):
         """get_realized_pnl의 기간 인자를 검증해 (시작일, 종료일)을 돌려준다."""
