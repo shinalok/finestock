@@ -1,6 +1,6 @@
 """KIS 잔고·보유종목·주문내역·실현손익 조회. Kis 클래스가 상속해 쓴다."""
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from loguru import logger
 
@@ -344,3 +344,131 @@ class KisAccount:
                 int(o.get('ord_qty') or 0), order_flag, o.get('odno', ''), o.get('ord_tmd'),
                 krx_fwdg_ord_orgno=o.get('ord_gno_brno')))
         return orders
+
+    # --- 결제 기준 매매내역 ----------------------------------------------------
+    def get_trade_history(self, frdate, todate, code="", order_flag=None):
+        """주문체결조회와 기간별매매손익현황조회(TTTC8715R)를 합쳐 결제일이 frdate~todate인 국내주식 매매를 받는다.
+
+        KIS는 국내주식 거래 원장 API를 제공하지 않는다(2026-12-29 공식 포털·예제 확인). 그래서 다른 증권사와 다르다.
+        - 한 행은 **체결일·종목·매매구분별 합계**다. price는 평균단가이고 거래번호, 예수금, 잔고수량은 없다.
+        - trade_date가 증권사의 값이고 settle_date는 KIS 일봉의 거래일로 2거래일 뒤를 계산한 값이다.
+        - 수량은 두 자료가 같아야 하고 다르면 FinestockIncompleteHistoryError다. 비용 자료에 없는 매매는 fee와 tax를
+          0이 아니라 None으로 두고 경고한다.
+        2026-12-29 실계좌로 확인한 것: 매매일 3일의 수량이 일치했고, 하루는 매수·매도 수수료와 세금이 앱과 같았다.
+        확인하지 못한 것: 매수만 한 날이 비용 자료에 나오는지, 0원이 아닌 수수료가 맞게 오는지(본 값은 모두 0원이었다).
+        """
+        return self._collect_trade_history(frdate, todate, code, order_flag)
+
+    def _trade_history_rows(self, frdate, todate, first):
+        """결제일 구간을 체결일 구간으로 바꿔 조회하고 완성된 TradeHistory 목록을 돌려준다."""
+        today = datetime.now(self._KST).strftime("%Y%m%d")
+        if frdate > today:
+            return []
+        with self._history_page(0 if first else 1):
+            days = self._read_trading_days(frdate, min(todate, today))
+        settles = dict(zip(days, days[self._SETTLEMENT_DAYS:]))  # 체결일 -> 결제일. 아직 결제 전인 날은 없다
+        settles = {day: settle for day, settle in settles.items() if frdate <= settle <= todate}
+        if not settles:
+            if not days:
+                raise finestock.FinestockIncompleteHistoryError("KIS get_trade_history: no trading days were returned")
+            return []
+        start, end = min(settles), max(settles)
+        with self._history_page(1):
+            trades = self._filled_totals(start, end)
+            costs = self._period_costs(start, end)
+
+        records, missing = [], 0
+        for (day, code), sides in sorted(trades.items()):
+            if day not in settles:
+                raise finestock.FinestockIncompleteHistoryError("KIS get_trade_history: a trade is not on a trading day")
+            cost = costs.pop((day, code), None)
+            if cost is None:
+                missing += len(sides)
+            elif any(cost["qty"][side] != sides.get(side, (0,))[0] for side in cost["qty"]):
+                raise finestock.FinestockIncompleteHistoryError(
+                    "KIS get_trade_history: filled quantities differ between the order history and the cost data")
+            split = self._split_costs(day, code, sides, cost)
+            for side, (qty, amount, name) in sides.items():
+                fee, tax = split[side]
+                records.append(finestock.TradeHistory(
+                    settle_date=settles[day], code=code, name=name, order_flag=side,
+                    trade_type="/".join(sorted(cost["kinds"])) if cost else "", qty=float(qty), price=amount / qty,
+                    amount=float(amount), trade_date=day, settle_date_estimated=True, fee=fee, tax=tax))
+        if any(any(cost["qty"].values()) for cost in costs.values()):
+            raise finestock.FinestockIncompleteHistoryError(
+                "KIS get_trade_history: the cost data has trades that are not in the order history")
+        if missing:
+            self._trade_history_warning(f"비용 자료에 없는 매매가 {missing}건 있습니다. 수수료와 세금을 None으로 둡니다")
+        return records
+
+    @staticmethod
+    def _trade_history_record(row):
+        return row
+
+    def _filled_totals(self, start, end):
+        """{(체결일, 종목): {매매구분: (수량, 금액, 종목명)}}. 주문조회 TR이 갈리는 3개월 경계에서 나눠 부른다."""
+        cutoff = self._months_ago(date.today(), 3)
+        before = (cutoff - timedelta(days=1)).strftime("%Y%m%d")
+        cutoff = cutoff.strftime("%Y%m%d")
+        parts = [(start, before), (cutoff, end)] if start < cutoff <= end else [(start, end)]
+        totals = {}
+        for part in parts:
+            for order in self.get_order_history(*part, filled=True):
+                if not order.filled_qty:
+                    continue
+                if order.order_flag is None:
+                    raise finestock.FinestockIncompleteHistoryError("KIS get_trade_history: an order has an unknown side")
+                sides = totals.setdefault((order.order_date, order.code), {})
+                qty, amount, _ = sides.get(order.order_flag, (0, 0, ""))
+                sides[order.order_flag] = (qty + order.filled_qty, amount + order.filled_amt, order.name)
+        return totals
+
+    def _period_cost_pages(self, start, end, code=""):
+        header = {**self.headers, "tr_id": self._PERIOD_TRADE_PROFIT_TR_ID}
+        pages = self._fetch_pages(f"{self.DOMAIN}/{self.INQUIRE_PERIOD_TRADE_PROFIT}", header, {
+            "CANO": self.account_num, "ACNT_PRDT_CD": self.account_num_sub, "SORT_DVSN": "01",  # 과거 순
+            "INQR_STRT_DT": start, "INQR_END_DT": end, "CBLC_DVSN": "00", "PDNO": code,
+            "CTX_AREA_FK100": "", "CTX_AREA_NK100": ""}, f"{self.api_type}.get_trade_history")
+        if pages[0].get("rt_cd") != "0":
+            raise self._query_failure(pages[0], "get_trade_history")
+        return pages
+
+    def _cost_number(self, row, key):
+        return self._pnl_number(row, key, label="KIS trade cost")
+
+    def _period_costs(self, start, end):
+        """{(체결일, 종목): {"qty": {매매구분: 수량}, "fee", "tax", "kinds"}}. 신용처럼 여러 행이면 합친다."""
+        costs = {}
+        for page in self._period_cost_pages(start, end):
+            if not isinstance(page.get("output1"), list):
+                raise finestock.FinestockIncompleteHistoryError("KIS trade cost response has no output1 list")
+            for row in page["output1"]:
+                key = (str(row.get("trad_dt") or "").strip(), str(row.get("pdno") or "").strip())
+                if not all(key):
+                    raise finestock.FinestockIncompleteHistoryError("KIS trade cost response is missing trad_dt or pdno")
+                cost = costs.setdefault(key, {"qty": {finestock.ORDER_FLAG.BUY: 0, finestock.ORDER_FLAG.SELL: 0},
+                                              "fee": 0, "tax": 0, "kinds": set()})
+                cost["qty"][finestock.ORDER_FLAG.BUY] += self._cost_number(row, "buy_qty")
+                cost["qty"][finestock.ORDER_FLAG.SELL] += self._cost_number(row, "sll_qty")
+                cost["fee"] += self._cost_number(row, "fee")
+                cost["tax"] += self._cost_number(row, "tl_tax")
+                cost["kinds"].update(filter(None, [str(row.get("trad_dvsn_name") or "").strip()]))
+        return costs
+
+    def _split_costs(self, day, code, sides, cost):
+        """{매매구분: (수수료, 세금)}. 하루에 사고판 종목은 그 날짜와 종목만 다시 조회해 매수·매도 합계로 나눈다."""
+        if cost is None:
+            return {side: (None, None) for side in sides}
+        if len(sides) == 1 or not (cost["fee"] or cost["tax"]):
+            return {side: (cost["fee"], cost["tax"]) for side in sides}
+        with self._history_page(1):
+            total = self._period_cost_pages(day, day, code)[-1].get("output2")
+        total = total[0] if isinstance(total, list) and total else total
+        if not isinstance(total, dict):
+            raise finestock.FinestockIncompleteHistoryError("KIS trade cost response has no output2")
+        number = lambda key: self._cost_number(total, key)
+        split = {finestock.ORDER_FLAG.BUY: (number("buy_fee_smtl"), number("buy_tax_smtl")),
+                 finestock.ORDER_FLAG.SELL: (number("sll_fee_smtl"), number("sll_tltx_smtl"))}
+        if tuple(map(sum, zip(*split.values()))) != (cost["fee"], cost["tax"]):
+            raise finestock.FinestockIncompleteHistoryError("KIS trade cost totals do not match the daily row")
+        return split

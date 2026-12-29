@@ -265,3 +265,44 @@ class KiwoomAccount:
             header["cont-yn"], header["next-key"] = "Y", key
         raise finestock.FinestockAPIError(
             f"Kiwoom get_realized_pnl: more than {self._HISTORY_MAX_PAGES} pages; refusing to truncate")
+
+    # --- 결제 기준 매매내역 ----------------------------------------------------
+    def get_trade_history(self, frdate, todate, code="", order_flag=None):
+        """위탁종합거래내역(kt00015)으로 결제일이 frdate~todate인 국내주식 매매를 받는다.
+
+        2026-12-29 실계좌 16행으로 확인한 것: trde_dt는 결제일, cntr_dt는 체결일이다(체결일로 조회한 주문내역과 수량이 일치).
+        그래서 trade_date는 계산하지 않은 원본이다. 거래번호(trde_no)가 있고 (결제일, 거래번호)는 겹치지 않았다.
+        수수료는 여러 행 중 한 행에만 있거나 0이다. tax는 거래및농특세(trde_agri_tax)다. 유가금잔(vlbl_nowrm)이
+        거래 후 잔고수량인지 확인하지 못해 after_qty는 None이다. 모의(KiwoomV)는 이 업무를 제공하지 않는다.
+        """
+        return self._collect_trade_history(frdate, todate, code, order_flag)
+
+    def _trade_history_rows(self, frdate, todate, first):
+        body = json.dumps({
+            "strt_dt": frdate, "end_dt": todate, "tp": "3",  # 매매
+            "stk_cd": "", "crnc_cd": "", "gds_tp": "1",  # 국내주식
+            "frgn_stex_code": "", "dmst_stex_tp": "%", "qry_sort_tp": "2"})  # 전체 거래소, 과거순
+
+        def send(page, extra):
+            header = {"Content-Type": "application/json;charset=UTF-8",
+                      "authorization": f"{self.token_type} {self.access_token}",
+                      "api-id": "kt00015", "cont-yn": "N", "next-key": "", **extra}
+            response = self._request("POST", f"{self.DOMAIN}/api/dostk/acnt", headers=header, data=body, log_tag="Kiwoom")
+            res = self._query_json(response, "get_trade_history")
+            block = res.get("trst_ovrl_trde_prps_array")
+            if block is None and str(res.get("return_code")) == "0":
+                block = []
+            return response, block, response.headers.get("cont-yn") == "Y"
+
+        rows = self._trade_history_pages(send, "cont-yn", "next-key", first)
+        if any(str(row.get("orig_deal_no") or "").strip("0 ") for row in rows):
+            self._trade_history_warning("원거래번호가 있는 행(정정·취소로 보임)이 있습니다. 합계에 겹쳐 들어가는지 확인이 필요합니다")
+        return rows
+
+    def _trade_history_record(self, row):
+        day = str(row.get("cntr_dt") or "").strip()
+        return self._make_trade_history(
+            row, settle="trde_dt", code="stk_cd", name="stk_nm", side="io_tp_nm", trade_type="rmrk_nm",
+            qty="trde_qty_jwa_cnt", price="trde_unit", amount="trde_amt", fee="cmsn", tax="trde_agri_tax",
+            currency="crnc_cd", deposit="entra_remn", interest="int_ls_usfe", overdue="dly_sum", trade_no="trde_no",
+            trade_date=day if len(day) == 8 and day.isdigit() and day.strip("0") else None)

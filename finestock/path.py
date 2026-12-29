@@ -83,6 +83,7 @@ _NH_ = {
     "ORDER_MODIFY": "krstock/order/v1/modify",
     "BALANCE": "krstock/inquiry/v1/balance",
     "ORDER_HISTORY": "krstock/inquiry/v1/dailyOrderExecution",
+    "TRADE_HISTORY": "common/inquiry/v1/totalTransaction",  # 종합거래내역(HTS 8203)
     "TRADING_PNL": "common/inquiry/v1/tradingPnl",  # 종목별실현손익현황조회. krstock 쪽 주소는 2026-12-20에 없어졌다
     "STOCK_MASTER": "https://www.nhplug.com/instruments",  # 공개 종목마스터 파일(인증 없음)
     "PRICE": "krstock/quote/v1/currentPrice",

@@ -400,3 +400,41 @@ class LSAccount:
             header["tr_cont"], header["tr_cont_key"] = "Y", key
         raise finestock.FinestockAPIError(
             f"LS get_realized_pnl: more than {self._HISTORY_MAX_PAGES} pages; refusing to truncate")
+
+    # --- 결제 기준 매매내역 ----------------------------------------------------
+    def get_trade_history(self, frdate, todate, code="", order_flag=None):
+        """계좌 거래내역(CDPCQ04700, 매매)으로 결제일이 frdate~todate인 국내주식 매매를 받는다.
+
+        2026-12-29 실계좌와 모의로 확인한 것: TrdDt는 결제일이다(12/24 주문이 12/29에 나오고 수량이 일치). 체결일은 오지 않아
+        LS 일봉의 거래일로 계산한다. **실전은 결제 당일 장 마감 뒤에도 금액·수수료·세금이 모두 0**이었다. 이런 행은 0이 아니라
+        None으로 돌려주므로 나중에 다시 조회한다(언제 채워지는지는 모른다). 취소된 거래는 뺀다.
+        """
+        return self._collect_trade_history(frdate, todate, code, order_flag)
+
+    def _trade_history_rows(self, frdate, todate, first):
+        body = json.dumps({"CDPCQ04700InBlock1": {
+            "RecCnt": 1, "QryTp": "3",  # 매매
+            "QrySrtDt": frdate, "QryEndDt": todate, "SrtNo": 0, "PdptnCode": "01", "IsuLgclssCode": "01",  # 주식
+            "IsuNo": ""}})
+
+        def send(page, extra):
+            response = self._history_request(f"{self.DOMAIN}/{self.ACCOUNT}",
+                                             {**self.headers, "tr_cd": "CDPCQ04700", **extra}, body)
+            res = self._json(response)
+            block, rsp = res.get("CDPCQ04700OutBlock3"), res.get("rsp_cd")
+            more = response.headers.get("tr_cont") == "Y"
+            # 조회내역이 없습니다: 실전 00200, 모의 00707
+            if (response.status_code == 200 and not page and not more and not block
+                    and (rsp == "00200" or (self.api_type == "LSV" and rsp == "00707"))):
+                return response, [], False
+            if response.status_code != 200 or (rsp not in ("00000", "00136") and not self._next_page_key(response, block)):
+                raise self._query_failure(res, "get_trade_history")
+            return response, block, more
+
+        return self._without_cancelled(self._trade_history_pages(send, "tr_cont", "tr_cont_key", first), "CancTpNm")
+
+    def _trade_history_record(self, row):
+        return self._make_trade_history(
+            row, settle="TrdDt", code="IsuNo", name="IsuNm", side="TpCodeNm", trade_type="SmryNm", qty="TrdQty",
+            price="TrdUprc", amount="TrdAmt", fee="CmsnAmt", tax="TaxSumAmt", currency="CrcyCode",
+            deposit="DpsCrbalAmt", balance="SecCrbalQty", interest="IntrstUtlfee", overdue="OvdSum", trade_no="TrdNo")

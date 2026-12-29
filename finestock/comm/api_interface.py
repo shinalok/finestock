@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import date
 from typing import Any, List, Optional, Sequence
-from finestock.model import HolidayInfo, Price, OrderBook, OrderRecord, Orderable, RealizedPnl, Account, Hold, InvestorFlow, ORDER_FLAG, QuoteExchange, SubscriptionResult
+from finestock.model import HolidayInfo, Price, OrderBook, OrderRecord, Orderable, RealizedPnl, TradeHistory, Account, Hold, InvestorFlow, ORDER_FLAG, QuoteExchange, SubscriptionResult
 from finestock.model import StockMaster
 
 class AuthenticationProvider(ABC):
@@ -213,6 +213,19 @@ class AccountProvider(ABC):
         빈 값으로 채우지 않고 FinestockAPIError, 조회 실패도 예외다. 집계 단위(매매일자별/기간 합산)와 손익의
         수수료·세금 반영 여부는 증권사마다 다르다 — RealizedPnl과 각 구현의 docstring 참고. 증권사 API를
         연동하지 않았거나 모의투자 TR이 없으면 NotImplementedError(현재 Kiwoom, KIS 실전, LS, NH, DB 지원)."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_trade_history(self, frdate: str, todate: str, code: str = "",
+                          order_flag: Optional[ORDER_FLAG] = None) -> List[TradeHistory]:
+        """결제일이 frdate~todate(YYYYMMDD, 양 끝 포함)인 국내주식 매매내역을 결제일 오름차순으로 받는다. 수수료·세금이 있다.
+
+        **체결일이 아니라 결제일 기준이다.** 매매는 2거래일 뒤에 나오므로 최근 매매는 없고, todate가 오늘 이후면 경고를
+        남긴다. 당일 매매는 get_order_history로 본다. 두 결과는 행끼리 짝지을 수 없으니 체결일·종목·매매구분별 합계로 맞춘다.
+        기간 분할과 연속조회는 구현이 끝까지 처리하고, 중간에 실패하면 부분 결과를 돌려주지 않고
+        FinestockIncompleteHistoryError를 낸다. 빈 목록은 조회가 성공했는데 매매가 없다는 뜻이다.
+        order_flag로 거를 때 매수/매도를 알 수 없는 행이 있으면 빼지 않고 FinestockAPIError를 낸다.
+        필드의 뜻은 TradeHistory, 증권사별 제약은 각 구현의 docstring 참고. KIS와 키움의 모의투자는 NotImplementedError."""
         raise NotImplementedError
 
     @abstractmethod

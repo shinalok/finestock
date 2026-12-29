@@ -29,6 +29,11 @@ class KisV(Kis):
         """기간별매매손익현황조회(TTTC8715R)는 공식 예제에 모의 TR이 없어 모의투자에서는 지원하지 않는다."""
         raise NotImplementedError("KisV.get_realized_pnl is not supported; TTTC8715R has no demo TR")
 
+    @unsupported
+    def get_trade_history(self, frdate, todate, code="", order_flag=None):
+        """수수료·세금을 주는 TTTC8715R이 공식 예제에 모의 TR이 없어 모의투자에서는 지원하지 않는다."""
+        raise NotImplementedError("KisV.get_trade_history is not supported; TTTC8715R has no demo TR")
+
     def _daily_ccld_tr_id(self, older):
         return "VTSC9215R" if older else "VTTC0081R"
 

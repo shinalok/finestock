@@ -149,4 +149,34 @@ class RealizedPnl:
     fee: Optional[int] = None
     tax: Optional[int] = None
 
-__all__ = ['Hold', 'Account', 'Order', 'Trade', 'Stock', 'Index', 'OrderRecord', 'Orderable', 'RealizedPnl']
+@dataclass(frozen=True)
+class TradeHistory:
+    """결제가 끝난 매매내역(get_trade_history)의 한 행. 증권사 거래 원장의 행이라 주문이나 체결 한 건과 같지 않을 수 있다.
+
+    settle_date는 결제일(원천의 거래일자)이고 trade_date는 체결일이다. 체결일을 주지 않는 증권사는 결제일에서 2거래일을
+    거슬러 계산하고 trade_date_estimated를 True로 둔다. 계산할 수 없으면 None이다. KIS는 반대로 체결일만 주므로 결제일을
+    계산하고 settle_date_estimated를 True로 둔다. KIS의 한 행은 체결일·종목·매매구분별 합계이고 price는 평균단가다.
+    fee와 tax는 행별 비용이 아니다. 여러 행의 비용이 한 행에만 적힐 수 있으므로 체결일·종목·매매구분별로 더해서 쓴다.
+    증권사가 주지 않거나 아직 정산하지 않은 값은 0이 아니라 None이다. 금액은 증권사가 준 값 그대로이고 반올림하지 않는다.
+    """
+    settle_date: str  # YYYYMMDD
+    code: str  # 국내주식 6자리(접두어 A/J/Q는 뗀다)
+    name: str
+    order_flag: Optional[ORDER_FLAG]  # 매수/매도를 알 수 없으면 None
+    trade_type: str  # 증권사의 적요 원문. 신용거래 여부 등이 들어 있다
+    qty: float
+    price: float
+    amount: Optional[float]
+    trade_date: Optional[str] = None  # YYYYMMDD
+    trade_date_estimated: bool = False
+    settle_date_estimated: bool = False
+    fee: Optional[float] = None
+    tax: Optional[float] = None
+    currency: str = ""  # 증권사가 비워 주면 ""(NH·LS·DB 실전). KRW로 채우지 않는다
+    after_deposit: Optional[float] = None  # 거래 후 예수금
+    after_qty: Optional[float] = None  # 거래 후 잔고수량
+    interest: Optional[float] = None
+    overdue_fee: Optional[float] = None  # 연체료
+    trade_no: str = ""  # settle_date와 함께 행을 구분하는 거래번호. NH는 주지 않아 ""
+
+__all__ = ['TradeHistory', 'Hold', 'Account', 'Order', 'Trade', 'Stock', 'Index', 'OrderRecord', 'Orderable', 'RealizedPnl']

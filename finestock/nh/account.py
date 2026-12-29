@@ -220,3 +220,49 @@ class NhAccount:
                 sell_price=num("sll_uit_pr", False), sell_amt=round(sell_amt), pnl_rate=num("rzt_pls_pft_rt", False),
                 fee=None if fee is None else round(fee), tax=None))
         return records
+
+    # --- 결제 기준 매매내역 ----------------------------------------------------
+    _TRADE_HISTORY_CHUNK_DAYS = 31  # 한 페이지가 20행이라 1년이 100페이지를 넘을 수 있다
+    _TRADE_HISTORY_EMPTY_CODE = "13578"  # 조회할 내역이 없습니다(실전, 2026-12-29)
+
+    def get_trade_history(self, frdate, todate, code="", order_flag=None):
+        """종합거래내역(common totalTransaction, HTS 8203)으로 결제일이 frdate~todate인 국내주식 매매를 받는다.
+
+        2026-12-29 실계좌로 확인한 것: trd_dt는 결제일이다(주문체결조회와 3일치의 수량·금액이 일치). 실거래일자(ral_trd_dt)도
+        같은 결제일이라 체결일로 쓰지 않고, trade_date는 NH 일봉의 거래일로 계산한다. 모의(NhV)는 일봉이 없어 None이다.
+        수수료·세금은 종목·매매구분 묶음마다 한 행에만 있거나 0이다. 거래번호와 통화코드는 오지 않는다. 신용거래가
+        섞여 있고 trade_type(적요)으로 구분한다. 하루씩 조회한 것과 한 번에 조회한 것의 내용과 순서가 같았다.
+        1년(173페이지)을 끝까지 받아 달마다 하루씩 주문체결조회와 맞춰 종목·매매구분별 수량이 모두 같았다.
+        확인하지 못한 것: 코스닥 매수와 NXT의 적요, 행이 묶이는 기준, 수수료가 확정 금액인지.
+        응답의 상대고객성명과 받는계좌표시내용은 개인정보라 읽지 않는다.
+        """
+        return self._collect_trade_history(frdate, todate, code, order_flag)
+
+    def _trade_history_rows(self, frdate, todate, first):
+        input_0 = {"iqr_tp_cd": "1",  # 거래일자순
+                   "iqr_rge_cd": "1", "act_no": self._act_no(), "iqr_sta_dt": frdate, "iqr_end_dt": todate,
+                   "iem_llf_cd": "01", "act_trd_dtl_cd": "03"}  # 주식/ELW, 매매
+
+        def send(page, extra):
+            response, res = self._post_response(self.TRADE_HISTORY, input_0, extra or None)
+            block, rsp = res.get("Output_0"), str(res.get("rsp_cd") or "")
+            block = [block] if isinstance(block, dict) and block else block or []
+            empty = rsp == self._TRADE_HISTORY_EMPTY_CODE or any(
+                text in str(res.get("rsp_msg") or "") for text in ("완료", "마지막 자료"))
+            if response.status_code != 200 or rsp.startswith("IGW") or (not block and not empty):
+                raise self._query_failure(res, "get_trade_history")
+            flag = str(response.headers.get("cts_flag") or "").strip()
+            # 공식 안내: cts_flag 없이 응답코드로만 다음 페이지를 알리는 API도 있다
+            more = flag == "Y" or (not flag and rsp in ("00165", "00218", "XA109"))
+            return response, block, more
+
+        rows = self._trade_history_pages(send, "cts_flag", "cts", first)
+        if any(row.get("ral_trd_dt") and row["ral_trd_dt"] != row.get("trd_dt") for row in rows):
+            self._trade_history_warning("실거래일자가 거래일자와 다른 행이 있습니다. 체결일인지 확인되지 않아 쓰지 않습니다")
+        return rows
+
+    def _trade_history_record(self, row):
+        return self._make_trade_history(
+            row, settle="trd_dt", code="iem_cd", name="iem_nm", side="sps_cd_krl_anm", trade_type="sps_cd_krl_anm",
+            qty="trd_qty", price="trd_uit_pr", amount="trd_amt", fee="trd_orn_fee", tax="tax_sum", currency="cur_cd",
+            deposit="trd_af_dca", balance="trd_af_bnc_qty", interest="int_amt", overdue="rvb_odu_fee")

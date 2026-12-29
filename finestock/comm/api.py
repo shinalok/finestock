@@ -17,6 +17,7 @@ from .call_stats import CallCounter, CallStats
 from .rate_limit import RETRY, Limit, RateLimiter, shared_limiter
 from .realtime import RealtimeClient
 from .support import PerThread, unsupported
+from .trade_history import TradeHistoryAPI
 
 # 로깅 시 마스킹할 민감 필드 이름(소문자 비교). 브로커별로 appkey/appsecret/token
 # 헤더 이름이 조금씩 다르므로(appkey/appsecret/appsecretkey/secretkey/x-client-id/
@@ -84,7 +85,7 @@ def response_preview(text, limit=2000):
     return json.dumps(redact(value), ensure_ascii=False)[:limit]
 
 
-class API(RealtimeClient, OrderAPI, BaseProvider):
+class API(RealtimeClient, OrderAPI, TradeHistoryAPI, BaseProvider):
     """증권사 공통 부분.
 
     동시 사용: 여러 스레드가 함께 쓸 때는 스레드마다 객체를 나누는 것을 권한다. 같은 앱키의 객체들은 호출 간격을 함께

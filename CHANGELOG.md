@@ -11,6 +11,20 @@ and the fourth component is reserved for compatible hotfixes.
 
 ## [Unreleased]
 
+## [7.2.0.0] - 2026-12-29
+
+### Upgrading from 7.x
+- Custom concrete subclasses of `AccountProvider` that do not inherit a `get_trade_history()` implementation must implement the new method. Raise `NotImplementedError` if your provider has no settled trade history API.
+
+### Added
+- `get_trade_history(frdate, todate, code="", order_flag=None)` returns settled domestic stock trades with fees and taxes as `TradeHistory`, on NH, LS and DB (live and mock) and KIS and Kiwoom (live only). Long ranges are split and every page is followed; a failure part-way raises `FinestockIncompleteHistoryError`.
+  - The dates are **settlement dates**, two trading days after the trade, so the latest trades are missing. Use `get_order_history()` for those.
+  - `trade_date` comes from the broker on Kiwoom. On the others it is counted back over days that have a daily bar and `trade_date_estimated` is `True`; it is `None` with a warning when it cannot be determined (always on the NH mock server, which has no quotes).
+  - `fee` and `tax` are not per-row costs: the broker may put the cost of several rows on one row. Add them up by trade date, symbol and side.
+  - LS live reports zero amounts on the settlement day. These come back as `None`, not 0.
+  - KIS has no ledger API, so its rows are totals per trade date, symbol and side, built from the order history and the period profit query. `trade_date` is the broker's and `settle_date` is counted (`settle_date_estimated=True`). A trade missing from the cost data has `fee=None` and `tax=None` with a warning. Only zero fees have been seen on the live account so far.
+  - The KIS and Kiwoom mock servers raise `NotImplementedError`.
+
 ## [7.1.0.0] - 2026-12-28
 
 ### Added

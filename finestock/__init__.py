@@ -1,7 +1,7 @@
 from ._version import __version__
 
 from .api_factory import APIFactory, APIProvider
-from .model import Price, IndexPrice, OrderBook, Hoga, Hold, Account, Order, Trade, Stock, Index, OrderRecord, Orderable, RealizedPnl, HolidayInfo, StreamEvent, StreamEventKind, SubscriptionResult, SubscriptionStatus, InvestorFlow, TRADE_FLAG, ORDER_FLAG, QuoteExchange
+from .model import Price, IndexPrice, OrderBook, Hoga, Hold, Account, Order, Trade, Stock, Index, OrderRecord, Orderable, RealizedPnl, TradeHistory, HolidayInfo, StreamEvent, StreamEventKind, SubscriptionResult, SubscriptionStatus, InvestorFlow, TRADE_FLAG, ORDER_FLAG, QuoteExchange
 from .model import SecurityType, StockIndustry, StockMaster
 from .comm.stock_master import supplement_stock_master
 from .comm.call_stats import CallStats
@@ -13,7 +13,7 @@ from .order import (
     OrderOutcome, OrderReference, OrderState, OrderSubmission,
 )
 
-__all__ = ['Price', 'OrderBook', 'Hoga', 'Hold', 'Account', 'Order', 'Trade', 'Stock', 'Index', 'OrderRecord', 'Orderable', 'RealizedPnl', 'HolidayInfo', 'StreamEvent', 'StreamEventKind', 'SubscriptionResult', 'SubscriptionStatus', 'InvestorFlow', 'TRADE_FLAG', 'ORDER_FLAG', 'QuoteExchange', 'APIFactory', 'APIProvider', 'create_api',
+__all__ = ['Price', 'OrderBook', 'Hoga', 'Hold', 'Account', 'Order', 'Trade', 'Stock', 'Index', 'OrderRecord', 'Orderable', 'RealizedPnl', 'TradeHistory', 'HolidayInfo', 'StreamEvent', 'StreamEventKind', 'SubscriptionResult', 'SubscriptionStatus', 'InvestorFlow', 'TRADE_FLAG', 'ORDER_FLAG', 'QuoteExchange', 'APIFactory', 'APIProvider', 'create_api',
            'FinestockError', 'FinestockNetworkError', 'FinestockAPIError', 'FinestockAuthError', 'ErrorCode', 'ErrorResponse', 'TokenResult', 'OrderResult']
 __all__ += ['FinestockIncompleteHistoryError', 'AmountSource', 'HistoryStatus', 'MatchStatus',
             'OrderAccountSnapshot', 'OrderCapabilities', 'OrderHistory', 'OrderHistoryEntry',

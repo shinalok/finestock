@@ -332,3 +332,36 @@ class DbAccount:
                 sell_price=num("SellPrc", False), pnl_rate=num("PnlRat0", False),
                 fee=None if fee is None else round(fee), tax=None if tax is None else round(tax)))
         return self._pnl_with_today_warning(records, start, end)
+
+    # --- 결제 기준 매매내역 ----------------------------------------------------
+    def get_trade_history(self, frdate, todate, code="", order_flag=None):
+        """계좌거래내역(CDPCQ04700, 매매)으로 결제일이 frdate~todate인 국내주식 매매를 받는다.
+
+        2026-12-29 실계좌로 확인한 것: TrdDt는 결제일이다(매매일자 12/24인 실현손익의 매도수량이 12/29 행과 일치). 체결일은 오지
+        않아 DB 일봉의 거래일로 계산한다. 수수료·세금은 일부 행에만 있다. 서버가 한 번에 12개월까지 주므로 나눠 조회한다.
+        응답의 상대계좌와 의뢰인은 개인정보라 읽지 않는다. 취소된 거래는 뺀다.
+        """
+        return self._collect_trade_history(frdate, todate, code, order_flag)
+
+    def _trade_history_rows(self, frdate, todate, first):
+        body = json.dumps({"In": {"QryTp": "3", "QrySrtDt": frdate, "QryEndDt": todate, "SrtNo": 0, "IsuNo": ""}})  # 매매
+
+        def send(page, extra):
+            response = self._request("POST", f"{self.DOMAIN}/{self.TRADING_HISTORY}", data=body, log_tag="Db",
+                                     headers={**self.headers, "cont_yn": "N", "cont_key": "", **extra})
+            res = self._json(response)
+            more = response.headers.get("cont_yn") == "Y"
+            if response.status_code == 200 and res.get("rsp_cd") == "2679" and not page and not more:  # 조회내역이 없습니다
+                return response, [], False
+            if response.status_code != 200 or res.get("rsp_cd") != self.RSP_OK:
+                raise self._query_failure(res, "get_trade_history")
+            block = res.get("Out1") or []
+            return response, [block] if isinstance(block, dict) else block, more
+
+        return self._without_cancelled(self._trade_history_pages(send, "cont_yn", "cont_key", first), "CancTpNm")
+
+    def _trade_history_record(self, row):
+        return self._make_trade_history(
+            row, settle="TrdDt", code="IsuNo", name="IsuNm", side="TpCodeNm", trade_type="SmryNm", qty="TrdQty",
+            price="TrdUprc", amount="TrdAmt", fee="CmsnAmt", tax="TaxSumAmt", currency="CrcyCode",
+            deposit="DpsCrbalAmt", balance="SecCrbalQty", interest="IntrstUtlfee", overdue="OvdSum", trade_no="TrdNo")
